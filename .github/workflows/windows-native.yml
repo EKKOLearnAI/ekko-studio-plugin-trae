@@ -1,0 +1,33 @@
+name: TRAE Windows native smoke
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  windows-native:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install official Windows TRAE CLI
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'studio-trae-native'
+          $installer = Join-Path $root 'install_v2.ps1'
+          $env:TRAE_HOME = Join-Path $root 'trae-home'
+          $env:TRAECLI_STATE_DIR = Join-Path $root 'state'
+          $env:TRAECLI_INSTALL_SKIP_USER_PATH = '1'
+          $env:TRAECLI_INSTALL_ASSUME_YES = '1'
+          $env:TRAECLI_INSTALL_RG = '0'
+          New-Item -ItemType Directory -Path $env:TRAE_HOME -Force | Out-Null
+          Invoke-WebRequest 'https://trae.cn/trae-cli/install_v2.ps1?cli=1' -OutFile $installer -TimeoutSec 30
+          $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne '2e75e2668436c54792a9d247d4334478a97300defe6b3c84b1fb599a0449c544') {
+            throw 'The official installer changed. Review it and update the pinned digest.'
+          }
+          & $installer -Release '0.216.0' -NoAutoUpdate
+          if ($LASTEXITCODE -ne 0) { throw 'TRAE installation failed' }
+          "TRAE_HOME=$env:TRAE_HOME" >> $env:GITHUB_ENV
+      - run: node scripts/probe-native.mjs 0.216.0

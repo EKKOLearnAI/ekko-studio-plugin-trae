@@ -1,0 +1,69 @@
+{
+  "id": "trae",
+  "name": "TRAE CLI 2.0",
+  "description": "Use TRAE CLI 2.0 in Studio with its native sign-in.",
+  "i18n": {
+    "en": {
+      "name": "TRAE CLI 2.0",
+      "description": "Use TRAE CLI 2.0 in Studio with its native sign-in."
+    },
+    "zh": {
+      "name": "TRAE CLI 2.0",
+      "description": "在 Studio 中使用 TRAE CLI 2.0 及其原生登录。"
+    },
+    "zh-TW": {
+      "name": "TRAE CLI 2.0",
+      "description": "在 Studio 中使用 TRAE CLI 2.0 及其原生登入。"
+    },
+    "ja": {
+      "name": "TRAE CLI 2.0",
+      "description": "TRAE CLI 2.0 のネイティブログインを使って Studio で利用します。"
+    },
+    "ko": {
+      "name": "TRAE CLI 2.0",
+      "description": "TRAE CLI 2.0의 기본 로그인으로 Studio에서 사용합니다."
+    },
+    "fr": {
+      "name": "TRAE CLI 2.0",
+      "description": "Utilisez TRAE CLI 2.0 dans Studio avec sa connexion native."
+    },
+    "es": {
+      "name": "TRAE CLI 2.0",
+      "description": "Usa TRAE CLI 2.0 en Studio con su inicio de sesión nativo."
+    },
+    "de": {
+      "name": "TRAE CLI 2.0",
+      "description": "TRAE CLI 2.0 mit der nativen Anmeldung in Studio verwenden."
+    },
+    "pt": {
+      "name": "TRAE CLI 2.0",
+      "description": "Use o TRAE CLI 2.0 no Studio com a autenticação nativa."
+    },
+    "ru": {
+      "name": "TRAE CLI 2.0",
+      "description": "Используйте TRAE CLI 2.0 в Studio со встроенным входом."
+    },
+    "ar": {
+      "name": "TRAE CLI 2.0",
+      "description": "استخدم TRAE CLI 2.0 في Studio مع تسجيل الدخول الأصلي."
+    },
+    "tr": {
+      "name": "TRAE CLI 2.0",
+      "description": "TRAE CLI 2.0’ı Studio’da kendi oturum açma yöntemiyle kullanın."
+    }
+  },
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "server": "server.mjs",
+  "icon": "assets/icon.png",
+  "permissions": [
+    "agents"
+  ],
+  "author": {
+    "name": "Ekko Studio"
+  },
+  "repository": "https://github.com/EKKOLearnAI/ekko-studio-plugin-trae",
+  "documentation": "https://github.com/EKKOLearnAI/ekko-studio-plugin-trae/blob/main/README.md",
+  "issues": "https://github.com/EKKOLearnAI/ekko-studio-plugin-trae/issues",
+  "license": "MIT"
+}

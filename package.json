@@ -1,0 +1,37 @@
+{
+  "name": "@ekko-studio/plugin-trae",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "ekko-studio plugins dev .",
+    "harness:check": "node scripts/plugin-harness.mjs check",
+    "test": "node --test tests/*.test.mjs",
+    "prepack": "npm run harness:check && npm test && npm run build --if-present && npm run harness:check"
+  },
+  "devDependencies": {
+    "@ekko-studio/plugin-sdk": "file:./sdk"
+  },
+  "description": "Use TRAE CLI 2.0 in Studio with its native sign-in.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/EKKOLearnAI/ekko-studio-plugin-trae.git"
+  },
+  "files": [
+    "*.mjs",
+    "plugin.json",
+    "assets/",
+    "LICENSE",
+    "AGENTS.md",
+    "docs/",
+    "sdk/",
+    "scripts/",
+    "contracts/",
+    "plugin.harness.json",
+    "tests/"
+  ]
+}

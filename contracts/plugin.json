@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "description": "TRAE Agent API v1 runtime and candidate native checkpoint.",
+  "models": {
+    "nativeSession": {
+      "type": "object",
+      "description": "ACP session binding derived from the Studio session owner and canonical workspace.",
+      "properties": {
+        "binding": { "type": "string", "description": "SHA-256 of the Studio account, Profile, session, mode and workspace.", "minLength": 64, "maxLength": 64 },
+        "nativeId": { "type": "string", "description": "Opaque session ID from ACP session/new.", "minLength": 1, "maxLength": 512 }
+      },
+      "required": ["binding", "nativeId"],
+      "additionalProperties": false
+    }
+  },
+  "rpc": {},
+  "storage": {},
+  "tools": {},
+  "commands": {},
+  "actions": {},
+  "events": {},
+  "checkpoints": {
+    "native": { "description": "Candidate checkpoint, emitted after successful native turn when continuation is enabled.", "model": "nativeSession", "version": 1, "scope": "Studio Agent, user, Profile, session and mode" }
+  }
+}
