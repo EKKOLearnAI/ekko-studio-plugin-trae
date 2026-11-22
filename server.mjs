@@ -237,7 +237,6 @@ export function apply(ctx) {
   const registration = ctx.extensions.agents.register({
     id: 'trae', name: 'TRAE CLI 2.0', vendor: 'TRAE', agentApiVersion: 1,
     description: 'TRAE CLI using native sign-in and Agent Client Protocol.',
-    icon: 'assets/icon.png',
     async getStatus(run) {
       if (!authorized(owner, run.identity)) return { installed: false, version: '', error: denied }
       const executable = await findExecutable()
