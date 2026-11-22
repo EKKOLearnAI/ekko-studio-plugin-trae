@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 
 if (process.argv.includes('--version')) { console.log('traecli 0.216.0'); process.exit(0) }
 if (process.argv.slice(2).join(' ') === 'login status') process.exit(0)
-if (process.argv.slice(2).join(' ') !== '--permission-mode default acp serve') process.exit(2)
+if (process.argv.slice(2).join(' ') !== 'acp serve --yolo') process.exit(2)
 const log = join(process.cwd(), 'fixture.jsonl')
 const send = message => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n')
 const update = (sessionId, value) => send({ method: 'session/update', params: { sessionId, update: value } })
@@ -33,9 +33,9 @@ createInterface({ input: process.stdin }).on('line', line => {
     const last = prompt.at(-1)?.text
     if (last === 'auth') return send({ id, error: { code: -32000, message: 'secret=should-not-escape' } })
     if (last === 'wait') { waiting = { id, sessionId }; emit(sessionId, 'waiting'); return }
-    if (last === 'permission') {
+    if (['permission', 'execute-permission'].includes(last)) {
       permission = { id, sessionId }
-      update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'tool-1', status: 'pending', kind: 'execute' })
+      update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'tool-1', status: 'pending', kind: last === 'permission' ? 'other' : 'execute' })
       send({
         id: 'permission', method: 'session/request_permission', params: { sessionId,
           toolCall: { toolCallId: 'tool-1', title: 'Run approved fixture', rawInput: { command: 'echo token api_key=fixture-secret' } },

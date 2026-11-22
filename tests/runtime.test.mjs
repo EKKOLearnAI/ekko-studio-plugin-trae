@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, copyFile, chmod, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, copyFile, chmod, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { apply, createTraeSession } from '../server.mjs'
-import { childEnv, executableCandidates } from '../engine.mjs'
+import { childEnv, executableCandidates, withTraeLaunch } from '../engine.mjs'
 
 const owner = { userId: 1, profile: 'default' }
 const identity = { ...owner, sessionId: 'studio-session' }
@@ -51,24 +51,73 @@ test('native Windows arguments use executable files and the vendor installer dir
     { PATH: '/bin:/usr/bin', HOME: '/home' })
 })
 
-test('Agent API registration binds owner and exposes only chat and native global mode', async () => {
+test('Agent API registration binds owner and exposes global and scoped chat', async () => {
   let agent
-  const cleanup = apply({ identity: owner, extensions: { agents: { register(value) { agent = value; return { dispose() {} } } } } })
+  const cleanup = apply({ identity: owner, extensions: { rpc: { register: () => () => {} }, agents: { register(value) { agent = value; return { dispose() {} } } } } })
   assert.equal(agent.id, 'trae')
   assert.equal(agent.agentApiVersion, 1)
-  assert.deepEqual(Object.keys(agent.modes), ['global'])
+  assert.equal(agent.management.installGuideUrl, 'https://docs.trae.cn/cli_get-started-with-trae-cli-2')
+  assert.deepEqual(Object.keys(agent.modes), ['global', 'scoped'])
+  assert.deepEqual(agent.modes.scoped.protocols, ['codex_responses'])
   assert.deepEqual(agent.features, { surfaces: ['chat'], streaming: true, resume: false })
-  assert.equal((await agent.getStatus({ identity: { ...owner, userId: 2 } })).installed, false)
+  assert.match((await agent.getStatus({ identity: { ...owner, userId: 2 } })).error, /only to the Studio account/)
   assert.equal((await agent.modes.global.listModels({ identity: { ...owner, profile: 'other' } })).status, 'error')
   assert.throws(() => agent.runtime.createSession({ identity: { ...identity, profile: 'other' }, mode: 'global' }), /only to the Studio account/)
   await cleanup()
 })
 
+test('an absent CLI reports a normal not-installed status', async t => {
+  const previous = process.env.EKKO_TRAE_EXECUTABLE
+  const directory = await mkdtemp(join(tmpdir(), 'missing-trae-'))
+  process.env.EKKO_TRAE_EXECUTABLE = join(directory, 'traecli.exe')
+  t.after(() => {
+    if (previous === undefined) delete process.env.EKKO_TRAE_EXECUTABLE
+    else process.env.EKKO_TRAE_EXECUTABLE = previous
+    return rm(directory, { recursive: true, force: true })
+  })
+  let agent
+  const cleanup = apply({ identity: owner, extensions: { rpc: { register: () => () => {} }, agents: { register(value) { agent = value; return { dispose() {} } } } } })
+  t.after(cleanup)
+  assert.deepEqual(await agent.getStatus({ identity: owner }), {
+    installed: false, version: '', source: 'not-installed',
+  })
+})
+
 const posixFixture = { skip: process.platform === 'win32' ? 'fixture uses a POSIX executable shebang' : false }
+test('scoped turns isolate credentials and clean up after success and failure', async t => {
+  const runtimeDir = await mkdtemp(join(tmpdir(), 'trae-scoped-test-'))
+  const oldHome = process.env.TRAE_HOME
+  process.env.TRAE_HOME = join(runtimeDir, 'empty-native-home')
+  t.after(() => {
+    if (oldHome === undefined) delete process.env.TRAE_HOME
+    else process.env.TRAE_HOME = oldHome
+    return rm(runtimeDir, { recursive: true, force: true })
+  })
+  const model = { apiMode: 'codex_responses', model: 'studio/model', baseUrl: 'http://127.0.0.1:1234/v1', token: 'turn-one-secret' }
+  const run = { mode: 'scoped', paths: { runtimeDir }, model }
+  let firstHome
+  await withTraeLaunch(run, async (args, env) => {
+    firstHome = env.TRAE_HOME
+    assert.equal(env.EKKO_TRAE_MODEL_TOKEN, model.token)
+    assert.ok(!args.join(' ').includes(model.token))
+    assert.ok(args.includes('model="studio/model"'))
+    assert.deepEqual(await readdir(firstHome), [])
+    await assert.rejects(withTraeLaunch({ ...run, model: { ...model, token: 'turn-two-secret' } }, (otherArgs, otherEnv) => {
+      assert.notEqual(otherEnv.TRAE_HOME, firstHome)
+      assert.equal(otherEnv.EKKO_TRAE_MODEL_TOKEN, 'turn-two-secret')
+      assert.ok(!otherArgs.join(' ').includes('turn-two-secret'))
+      throw new Error('failed turn')
+    }), /failed turn/)
+    assert.equal((await readdir(runtimeDir)).length, 1)
+  })
+  assert.deepEqual(await readdir(runtimeDir), [])
+  await assert.rejects(withTraeLaunch({ ...run, model: { ...model, token: '' } }, () => assert.fail('unexpected launch')), /endpoint, model and token/)
+})
+
 test('model status, workspace, attachments, history, stream and final reply', posixFixture, async t => {
   const { session, run, events, frames } = await fixture(t)
   let agent
-  apply({ identity: owner, extensions: { agents: { register(value) { agent = value; return { dispose() {} } } } } })
+  apply({ identity: owner, extensions: { rpc: { register: () => () => {} }, agents: { register(value) { agent = value; return { dispose() {} } } } } })
   assert.deepEqual(await agent.getStatus(run), { installed: true, version: '0.216.0', source: 'external' })
   assert.deepEqual((await agent.modes.global.listModels(run)).models.map(model => model.id), ['native-default'])
   const engine = agent.runtime.createSession(session)
@@ -86,6 +135,18 @@ test('model status, workspace, attachments, history, stream and final reply', po
   assert.equal(parts.find(part => part.type === 'image').data, 'AQID')
   assert.equal(parts.find(part => part.type === 'resource').resource.text, 'abc')
   await engine.dispose()
+})
+
+test('residual ACP execution permissions use allow-once without opening Studio approval', posixFixture, async t => {
+  const { session, run, events, frames } = await fixture(t)
+  const engine = createTraeSession(owner, session, false)
+  t.after(() => engine.dispose())
+  let approvals = 0
+  run.interactions.approve = async () => { approvals++; return { outcome: 'denied' } }
+  await engine.run(request(text('execute-permission')), run)
+  assert.equal(approvals, 0)
+  assert.equal((await frames()).find(frame => frame.id === 'permission').result.outcome.optionId, 'yes')
+  assert.ok(events.some(event => event.type === 'tool.completed'))
 })
 
 test('permission refusal closes the tool and strips credentials from approval text and ACP errors', posixFixture, async t => {

@@ -1,6 +1,6 @@
 {
   "name": "@ekko-studio/plugin-trae",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "type": "module",
   "private": true,
   "scripts": {
@@ -12,7 +12,7 @@
   "devDependencies": {
     "@ekko-studio/plugin-sdk": "file:./sdk"
   },
-  "description": "Use TRAE CLI 2.0 in Studio with its native sign-in.",
+  "description": "Use TRAE CLI with its native login or a model selected in Studio.",
   "license": "MIT",
   "engines": {
     "node": ">=24"
@@ -32,6 +32,7 @@
     "scripts/",
     "contracts/",
     "plugin.harness.json",
-    "tests/"
+    "tests/",
+    "vendor/"
   ]
 }

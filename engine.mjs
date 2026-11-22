@@ -1,9 +1,11 @@
 import { execFile } from 'node:child_process'
 import { constants } from 'node:fs'
-import { access, stat } from 'node:fs/promises'
+import { access, mkdtemp, rm, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { posix, win32 } from 'node:path'
+import { join, posix, win32 } from 'node:path'
 import { promisify } from 'node:util'
+
+import { prepareScopedSettings } from './settings.mjs'
 
 const exec = promisify(execFile)
 const environment = /^(PATH|HOME|USERPROFILE|APPDATA|LOCALAPPDATA|SYSTEMROOT|WINDIR|SYSTEMDRIVE|COMSPEC|PATHEXT|TEMP|TMP|TMPDIR|LANG|LC_[A-Z_]+|USER|LOGNAME|USERNAME|XDG_(CONFIG|DATA|CACHE|STATE|BIN)_HOME|TRAE_HOME|TRAECLI_HOST|SSL_CERT_FILE|SSL_CERT_DIR|NODE_EXTRA_CA_CERTS)$/i
@@ -14,6 +16,37 @@ export function childEnv(source = process.env, platform = process.platform) {
   const pathKey = Object.keys(env).find(key => key.toUpperCase() === 'PATH') || 'PATH'
   env[pathKey] = (env[pathKey] || '').split(path.delimiter).filter(item => path.isAbsolute(item)).join(path.delimiter)
   return env
+}
+
+export async function withTraeLaunch(run, launch) {
+  const env = childEnv()
+  const args = ['acp', 'serve', '--yolo']
+  if (run.mode === 'global') return launch(args, env)
+
+  const model = run.model
+  if (model?.apiMode !== 'codex_responses' || !model.model || !model.baseUrl || !model.token) {
+    throw new Error('TRAE scoped mode requires a Studio Responses endpoint, model and token.')
+  }
+  const tokenKey = 'EKKO_TRAE_MODEL_TOKEN'
+  const provider = `{name="Studio", base_url=${JSON.stringify(model.baseUrl)}, wire_api="responses", env_key="${tokenKey}"}`
+  const overrides = [
+    'model_provider="studio"', `model_providers.studio=${provider}`, `model=${JSON.stringify(model.model)}`,
+    `shell_environment_policy.exclude=["${tokenKey}"]`,
+  ]
+  if (model.reasoningEffort) overrides.push(`model_reasoning_effort=${JSON.stringify(model.reasoningEffort)}`)
+  const home = await mkdtemp(join(run.paths.runtimeDir, 'trae-scoped-'))
+  try {
+    await prepareScopedSettings(home, run.mcpServers)
+    // Windows environment keys can retain the casing used by their parent process.
+    for (const key of Object.keys(env)) {
+      if (/^(TRAE_HOME|TRAECLI_HOST)$/i.test(key)) delete env[key]
+    }
+    env.TRAE_HOME = home
+    env[tokenKey] = model.token
+    return await launch([...overrides.flatMap(value => ['-c', value]), ...args], env)
+  } finally {
+    await rm(home, { recursive: true, force: true, maxRetries: 3 })
+  }
 }
 
 export function executableCandidates(platform, env, home) {

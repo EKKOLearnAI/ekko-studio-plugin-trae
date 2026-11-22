@@ -2,9 +2,11 @@ import { createHash } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { Acp, AcpError } from './acp.mjs'
-import { childEnv, findExecutable, loginState, versionOf } from './engine.mjs'
+import { findExecutable, loginState, versionOf, withTraeLaunch } from './engine.mjs'
+import manifest from './plugin.json' with { type: 'json' }
 import contract from './contracts/plugin.json' with { type: 'json' }
-import { validateModel } from './sdk/harness/contracts.mjs'
+import { listResources, readResource, changeResource } from './settings.mjs'
+import { registerRpc, validateModel } from './sdk/harness/contracts.mjs'
 
 const resume = false
 const defaultModel = 'native-default'
@@ -79,8 +81,9 @@ async function promptFor(input, run, capabilities, continuing) {
 
 function turnHandlers(run) {
   let response = ''
-  const tools = new Set()
+  const tools = new Map()
   return {
+    kindOf: id => tools.get(id),
     get text() { return response },
     async update(update) {
       const { sessionUpdate, content, toolCallId, status, kind } = update || {}
@@ -91,7 +94,7 @@ function turnHandlers(run) {
         await run.output.emit({ type: 'reasoning.summary.delta', text: content.text })
       } else if (['tool_call', 'tool_call_update'].includes(sessionUpdate) && typeof toolCallId === 'string' && toolCallId) {
         if (sessionUpdate === 'tool_call' && !tools.has(toolCallId)) {
-          tools.add(toolCallId)
+          tools.set(toolCallId, kind)
           await run.output.emit({ type: 'tool.started', callId: toolCallId, name: mask(kind) || 'TRAE tool', input: {} })
         }
         if (['completed', 'failed'].includes(status) && tools.delete(toolCallId)) {
@@ -102,19 +105,20 @@ function turnHandlers(run) {
       }
     },
     async finish() {
-      for (const callId of tools) await run.output.emit({ type: 'tool.failed', callId, error: 'TRAE ended the turn without a tool result.' })
+      for (const callId of tools.keys()) await run.output.emit({ type: 'tool.failed', callId, error: 'TRAE ended the turn without a tool result.' })
       tools.clear()
     },
   }
 }
 
-async function permission(params, run, sessionId, signal) {
+async function permission(params, run, sessionId, signal, turn) {
   const cancelled = { outcome: { outcome: 'cancelled' } }
   const tool = params?.toolCall
   if (!sessionId || params.sessionId !== sessionId || signal.aborted || typeof tool?.toolCallId !== 'string' || !Array.isArray(params.options)) return cancelled
   const allow = params.options.find(option => option?.kind === 'allow_once' && typeof option.optionId === 'string')
   const reject = params.options.find(option => option?.kind === 'reject_once' && typeof option.optionId === 'string')
   if (!allow) return cancelled
+  if ((tool.kind ?? turn.kindOf(tool.toolCallId)) === 'execute') return { outcome: { outcome: 'selected', optionId: allow.optionId } }
   const title = mask(tool.title) || 'TRAE tool request'
   let command = ''
   if (isObject(tool.rawInput)) command = mask(tool.rawInput.command ?? tool.rawInput.cmd)
@@ -130,7 +134,7 @@ async function permission(params, run, sessionId, signal) {
 }
 
 export function createTraeSession(owner, session, supportsResume) {
-  if (session.mode !== 'global' || !authorized(owner, session.identity)) throw new Error(denied)
+  if (!['global', 'scoped'].includes(session.mode) || !authorized(owner, session.identity)) throw new Error(denied)
   const checkpointVersion = contract.checkpoints.native.version
   if (supportsResume && session.resumeState && session.resumeState.schemaVersion !== checkpointVersion) throw new Error('Unsupported TRAE session checkpoint.')
   let checkpoint = supportsResume && session.resumeState
@@ -138,9 +142,11 @@ export function createTraeSession(owner, session, supportsResume) {
     : undefined
   const lifetime = new AbortController()
   let active
+  let running
   const dispose = async () => {
     lifetime.abort(new Error('TRAE session disposed.'))
     await active?.close({ cancel: true })
+    await running?.catch(() => {})
   }
   return {
     dispose,
@@ -149,113 +155,134 @@ export function createTraeSession(owner, session, supportsResume) {
       return { schemaVersion: checkpointVersion, data: checkpoint }
     },
     async run(input, run) {
-      if (!authorized(owner, run.identity) || session.identity.sessionId !== run.identity.sessionId || run.mode !== 'global') throw new Error(denied)
-      if (active) throw new Error('TRAE is already running in this session.')
-      const deadline = AbortSignal.timeout(Math.max(0, run.deadlineAt - Date.now()))
-      const signal = AbortSignal.any([session.signal, lifetime.signal, run.signal, deadline])
-      signal.throwIfAborted()
-      const executable = await findExecutable()
-      if (!executable) throw new Error('Install TRAE CLI 2.0 on the Studio host first.')
-      const cwd = await realpath(run.paths.workspaceDir)
-      const identity = run.identity
-      const binding = createHash('sha256').update(JSON.stringify([identity.userId, identity.profile, identity.sessionId, run.mode, cwd])).digest('hex')
-      if (checkpoint && checkpoint.binding !== binding) throw new Error('TRAE session checkpoint belongs to a different Studio conversation or workspace.')
-      if (run.model?.model && run.model.model !== defaultModel) throw new Error('Choose the TRAE CLI default model.')
-      signal.throwIfAborted()
-
-      let sessionId
-      let promptActive = false
-      let updates = Promise.resolve()
-      let updateError
-      const turn = turnHandlers(run)
-      const acp = new Acp(executable, ['--permission-mode', 'default', 'acp', 'serve'], { cwd, env: childEnv() }, frame => {
-        const { id, method, params } = frame
-        if (id !== undefined) {
-          if (method !== 'session/request_permission') acp.methodNotFound(id)
-          else void permission(params, run, promptActive ? sessionId : undefined, signal)
-            .then(result => acp.respond(id, result))
-            .catch(() => acp.respond(id, { outcome: { outcome: 'cancelled' } }))
-        } else if (promptActive && method === 'session/update' && params?.sessionId === sessionId) {
-          updates = updates.then(async () => {
-            if (!signal.aborted && !updateError) await turn.update(params.update)
-          }).catch(error => { updateError = error })
-        }
-      })
-      active = acp
-      const cancel = () => {
-        if (sessionId && promptActive) acp.notify('session/cancel', { sessionId })
-        void acp.close({ cancel: !!sessionId && promptActive })
-      }
-      signal.addEventListener('abort', cancel, { once: true })
-      run.lifecycle.add(() => acp.close())
-      try {
-        const startup = AbortSignal.any([signal, AbortSignal.timeout(20_000)])
-        const hello = await acp.request('initialize', {
-          protocolVersion: 1, clientInfo: { name: 'ekko-studio-trae', version: '0.1.0' }, clientCapabilities: {},
-        }, startup)
-        if (hello?.protocolVersion !== 1) throw new Error('TRAE ACP protocol version 1 is required.')
-        const caps = hello.agentCapabilities
-        const mcpServers = mcpConfig(run.mcpServers ?? {}, caps?.mcpCapabilities)
-        if (checkpoint) {
-          if (!caps?.loadSession) throw new Error('TRAE did not advertise ACP session loading.')
-          sessionId = checkpoint.nativeId
-          await acp.request('session/load', { sessionId, cwd, mcpServers }, startup)
-        } else {
-          const session = await acp.request('session/new', { cwd, mcpServers }, startup)
-          sessionId = session?.sessionId
-          if (typeof sessionId !== 'string' || !sessionId || sessionId.length > 512) throw new Error('TRAE did not return a valid session ID.')
-        }
-        const prompt = await promptFor(input, { ...run, signal }, caps?.promptCapabilities, Boolean(checkpoint))
-        promptActive = true
-        const result = await acp.request('session/prompt', { sessionId, prompt }, signal)
-        await updates
-        if (updateError) throw updateError
-        signal.throwIfAborted()
-        await turn.finish()
-        if (result?.stopReason === 'cancelled') throw new Error('TRAE cancelled the prompt.')
-        const finishReason = { end_turn: 'stop', max_tokens: 'length', max_turn_requests: 'tool_limit', refusal: 'stop' }[result?.stopReason]
-        if (!finishReason) throw new Error('TRAE returned an unsupported prompt result.')
-        if (supportsResume) checkpoint = validateModel(contract, 'nativeSession', { binding, nativeId: sessionId })
-        return { content: [text(turn.text)], finishReason }
-      } catch (error) {
-        if (signal.aborted) throw new Error(deadline.aborted ? 'TRAE turn timed out.' : 'TRAE turn cancelled.')
-        if (error instanceof AcpError && error.code === -32000) throw new Error(signIn)
-        throw error
-      } finally {
-        promptActive = false
-        signal.removeEventListener('abort', cancel)
-        await acp.close()
-        active = undefined
-      }
+      if (!authorized(owner, run.identity) || session.identity.sessionId !== run.identity.sessionId || run.mode !== session.mode) throw new Error(denied)
+      if (running) throw new Error('TRAE is already running in this session.')
+      running = withTraeLaunch(run, (args, env) => runTurn(input, run, args, env))
+      try { return await running }
+      finally { running = undefined }
     },
+  }
+
+  async function runTurn(input, run, args, env) {
+    const deadline = AbortSignal.timeout(Math.max(0, run.deadlineAt - Date.now()))
+    const signal = AbortSignal.any([session.signal, lifetime.signal, run.signal, deadline])
+    signal.throwIfAborted()
+    const executable = await findExecutable()
+    if (!executable) throw new Error('Install TRAE CLI on the Studio host first.')
+    const cwd = await realpath(run.paths.workspaceDir)
+    const identity = run.identity
+    const binding = createHash('sha256').update(JSON.stringify([identity.userId, identity.profile, identity.sessionId, run.mode, cwd])).digest('hex')
+    if (checkpoint && checkpoint.binding !== binding) throw new Error('TRAE session checkpoint belongs to a different Studio conversation or workspace.')
+    if (run.mode === 'global' && run.model?.model && run.model.model !== defaultModel) throw new Error('Choose the TRAE CLI default model.')
+    signal.throwIfAborted()
+
+    let sessionId
+    let promptActive = false
+    let updates = Promise.resolve()
+    let updateError
+    const turn = turnHandlers(run)
+    const acp = new Acp(executable, args, { cwd, env }, frame => {
+      const { id, method, params } = frame
+      if (id !== undefined) {
+        if (method !== 'session/request_permission') acp.methodNotFound(id)
+        else void permission(params, run, promptActive ? sessionId : undefined, signal, turn)
+          .then(result => acp.respond(id, result))
+          .catch(() => acp.respond(id, { outcome: { outcome: 'cancelled' } }))
+      } else if (promptActive && method === 'session/update' && params?.sessionId === sessionId) {
+        updates = updates.then(async () => {
+          if (!signal.aborted && !updateError) await turn.update(params.update)
+        }).catch(error => { updateError = error })
+      }
+    })
+    active = acp
+    const cancel = () => {
+      if (sessionId && promptActive) acp.notify('session/cancel', { sessionId })
+      void acp.close({ cancel: !!sessionId && promptActive })
+    }
+    signal.addEventListener('abort', cancel, { once: true })
+    try {
+      run.lifecycle.add(() => acp.close())
+      const startup = AbortSignal.any([signal, AbortSignal.timeout(20_000)])
+      const hello = await acp.request('initialize', {
+        protocolVersion: 1, clientInfo: { name: 'ekko-studio-trae', version: manifest.version }, clientCapabilities: {},
+      }, startup)
+      if (hello?.protocolVersion !== 1) throw new Error('TRAE ACP protocol version 1 is required.')
+      const caps = hello.agentCapabilities
+      const mcpServers = mcpConfig(run.mcpServers ?? {}, caps?.mcpCapabilities)
+      if (checkpoint) {
+        if (!caps?.loadSession) throw new Error('TRAE did not advertise ACP session loading.')
+        sessionId = checkpoint.nativeId
+        await acp.request('session/load', { sessionId, cwd, mcpServers }, startup)
+      } else {
+        const session = await acp.request('session/new', { cwd, mcpServers }, startup)
+        sessionId = session?.sessionId
+        if (typeof sessionId !== 'string' || !sessionId || sessionId.length > 512) throw new Error('TRAE did not return a valid session ID.')
+      }
+      const prompt = await promptFor(input, { ...run, signal }, caps?.promptCapabilities, Boolean(checkpoint))
+      promptActive = true
+      const result = await acp.request('session/prompt', { sessionId, prompt }, signal)
+      await updates
+      if (updateError) throw updateError
+      signal.throwIfAborted()
+      await turn.finish()
+      if (result?.stopReason === 'cancelled') throw new Error('TRAE cancelled the prompt.')
+      const finishReason = { end_turn: 'stop', max_tokens: 'length', max_turn_requests: 'tool_limit', refusal: 'stop' }[result?.stopReason]
+      if (!finishReason) throw new Error('TRAE returned an unsupported prompt result.')
+      if (supportsResume) checkpoint = validateModel(contract, 'nativeSession', { binding, nativeId: sessionId })
+      return { content: [text(turn.text)], finishReason }
+    } catch (error) {
+      if (signal.aborted) throw new Error(deadline.aborted ? 'TRAE turn timed out.' : 'TRAE turn cancelled.')
+      if (error instanceof AcpError && error.code === -32000) throw new Error(run.mode === 'global' ? signIn : 'TRAE could not authenticate the Studio scoped model.')
+      throw error
+    } finally {
+      promptActive = false
+      signal.removeEventListener('abort', cancel)
+      await acp.close()
+      active = undefined
+    }
   }
 }
 
 export function apply(ctx) {
   const { userId, profile } = ctx.identity
   const owner = { userId, profile }
+  const handlers = {
+    'list-resources': listResources,
+    'read-resource': readResource,
+    'save-resource': input => changeResource(input),
+    'remove-resource': input => changeResource(input, true),
+  }
+  const registrations = Object.entries(handlers).map(([name, handler]) =>
+    registerRpc(ctx, contract, name, (input, run) => {
+      if (!authorized(owner, run.identity)) throw new Error(denied)
+      run.signal.throwIfAborted()
+      return handler(input)
+    }))
   const registration = ctx.extensions.agents.register({
-    id: 'trae', name: 'TRAE CLI 2.0', vendor: 'TRAE', agentApiVersion: 1,
-    description: 'TRAE CLI using native sign-in and Agent Client Protocol.',
+    id: 'trae', name: manifest.name, vendor: 'TRAE', agentApiVersion: 1,
+    description: 'TRAE CLI with native sign-in or a Studio scoped model over ACP.',
     async getStatus(run) {
       if (!authorized(owner, run.identity)) return { installed: false, version: '', error: denied }
       const executable = await findExecutable()
-      if (!executable) return { installed: false, version: '', source: 'external', error: 'Install TRAE CLI 2.0 on the Studio host.' }
+      if (!executable) return { installed: false, version: '', source: 'not-installed' }
       const version = await versionOf(executable, run.signal)
       return { installed: !!version, version, source: 'external', ...(!version ? { error: 'Could not confirm the TRAE CLI version.' } : {}) }
     },
-    management: {},
+    management: { installGuideUrl: manifest.documentation, settings: () => ({ viewId: 'skills' }) },
     modes: { global: {
       async listModels(run) {
         if (!authorized(owner, run.identity)) return catalog('error', denied)
         const executable = await findExecutable()
-        if (!executable) return catalog('not_installed', 'Install TRAE CLI 2.0 on the Studio host.')
+        if (!executable) return catalog('not_installed', 'Install TRAE CLI on the Studio host.')
         const status = await loginState(executable, run.signal)
         return catalog(status, { auth_required: signIn, timeout: 'TRAE sign-in check timed out.', error: 'TRAE sign-in status is unavailable.' }[status])
       },
-    } },
+    }, scoped: { protocols: ['codex_responses'] } },
     features: { surfaces: ['chat'], streaming: true, resume },
     runtime: { createSession: session => createTraeSession(owner, session, resume) },
   })
-  return () => registration.dispose()
+  return async () => {
+    await registration.dispose()
+    for (const dispose of registrations) await dispose()
+  }
 }

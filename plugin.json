@@ -1,69 +1,154 @@
 {
   "id": "trae",
-  "name": "TRAE CLI 2.0",
-  "description": "Use TRAE CLI 2.0 in Studio with its native sign-in.",
+  "name": "TRAE CLI",
+  "description": "Use TRAE CLI with its native login or a model selected in Studio.",
   "i18n": {
     "en": {
-      "name": "TRAE CLI 2.0",
-      "description": "Use TRAE CLI 2.0 in Studio with its native sign-in."
+      "name": "TRAE CLI",
+      "description": "Use TRAE CLI with its native login or a model selected in Studio.",
+      "views": {
+        "skills": "Skills",
+        "mcp": "MCP servers",
+        "settings": "Configuration file"
+      }
     },
     "zh": {
-      "name": "TRAE CLI 2.0",
-      "description": "在 Studio 中使用 TRAE CLI 2.0 及其原生登录。"
+      "name": "TRAE CLI",
+      "description": "在 Studio 中使用 TRAE CLI，可使用原生登录，也可选择 Studio 中的模型。",
+      "views": {
+        "skills": "Skill 管理",
+        "mcp": "MCP 管理",
+        "settings": "配置文件"
+      }
     },
     "zh-TW": {
-      "name": "TRAE CLI 2.0",
-      "description": "在 Studio 中使用 TRAE CLI 2.0 及其原生登入。"
+      "name": "TRAE CLI",
+      "description": "在 Studio 中使用 TRAE CLI，可使用原生登入，也可選擇 Studio 中的模型。",
+      "views": {
+        "skills": "Skill 管理",
+        "mcp": "MCP 管理",
+        "settings": "設定檔"
+      }
     },
     "ja": {
-      "name": "TRAE CLI 2.0",
-      "description": "TRAE CLI 2.0 のネイティブログインを使って Studio で利用します。"
+      "name": "TRAE CLI",
+      "description": "TRAE CLI をネイティブログインまたは Studio で選択したモデルで利用できます。",
+      "views": {
+        "skills": "スキル管理",
+        "mcp": "MCP サーバー",
+        "settings": "設定ファイル"
+      }
     },
     "ko": {
-      "name": "TRAE CLI 2.0",
-      "description": "TRAE CLI 2.0의 기본 로그인으로 Studio에서 사용합니다."
+      "name": "TRAE CLI",
+      "description": "기본 로그인이나 Studio에서 선택한 모델로 TRAE CLI를 사용합니다.",
+      "views": {
+        "skills": "스킬 관리",
+        "mcp": "MCP 서버",
+        "settings": "설정 파일"
+      }
     },
     "fr": {
-      "name": "TRAE CLI 2.0",
-      "description": "Utilisez TRAE CLI 2.0 dans Studio avec sa connexion native."
+      "name": "TRAE CLI",
+      "description": "Utilisez TRAE CLI avec sa connexion native ou avec un modèle sélectionné dans Studio.",
+      "views": {
+        "skills": "Compétences",
+        "mcp": "Serveurs MCP",
+        "settings": "Fichier de configuration"
+      }
     },
     "es": {
-      "name": "TRAE CLI 2.0",
-      "description": "Usa TRAE CLI 2.0 en Studio con su inicio de sesión nativo."
+      "name": "TRAE CLI",
+      "description": "Usa TRAE CLI con su inicio de sesión nativo o con un modelo seleccionado en Studio.",
+      "views": {
+        "skills": "Habilidades",
+        "mcp": "Servidores MCP",
+        "settings": "Archivo de configuración"
+      }
     },
     "de": {
-      "name": "TRAE CLI 2.0",
-      "description": "TRAE CLI 2.0 mit der nativen Anmeldung in Studio verwenden."
+      "name": "TRAE CLI",
+      "description": "Verwende TRAE CLI mit der nativen Anmeldung oder mit einem in Studio ausgewählten Modell.",
+      "views": {
+        "skills": "Skills",
+        "mcp": "MCP-Server",
+        "settings": "Konfigurationsdatei"
+      }
     },
     "pt": {
-      "name": "TRAE CLI 2.0",
-      "description": "Use o TRAE CLI 2.0 no Studio com a autenticação nativa."
+      "name": "TRAE CLI",
+      "description": "Use o TRAE CLI com a autenticação nativa ou com um modelo selecionado no Studio.",
+      "views": {
+        "skills": "Habilidades",
+        "mcp": "Servidores MCP",
+        "settings": "Arquivo de configuração"
+      }
     },
     "ru": {
-      "name": "TRAE CLI 2.0",
-      "description": "Используйте TRAE CLI 2.0 в Studio со встроенным входом."
+      "name": "TRAE CLI",
+      "description": "Используйте TRAE CLI со встроенным входом или с моделью, выбранной в Studio.",
+      "views": {
+        "skills": "Навыки",
+        "mcp": "Серверы MCP",
+        "settings": "Файл конфигурации"
+      }
     },
     "ar": {
-      "name": "TRAE CLI 2.0",
-      "description": "استخدم TRAE CLI 2.0 في Studio مع تسجيل الدخول الأصلي."
+      "name": "TRAE CLI",
+      "description": "استخدم TRAE CLI بتسجيل الدخول الأصلي أو بنموذج تختاره في Studio.",
+      "views": {
+        "skills": "المهارات",
+        "mcp": "خوادم MCP",
+        "settings": "ملف الإعدادات"
+      }
     },
     "tr": {
-      "name": "TRAE CLI 2.0",
-      "description": "TRAE CLI 2.0’ı Studio’da kendi oturum açma yöntemiyle kullanın."
+      "name": "TRAE CLI",
+      "description": "TRAE CLI aracını kendi oturum açma yöntemiyle veya Studio’da seçtiğiniz bir modelle kullanın.",
+      "views": {
+        "skills": "Beceriler",
+        "mcp": "MCP sunucuları",
+        "settings": "Yapılandırma dosyası"
+      }
     }
   },
-  "version": "0.1.0",
+  "version": "0.3.0",
   "apiVersion": 1,
   "server": "server.mjs",
   "icon": "assets/icon.png",
   "permissions": [
-    "agents"
+    "agents",
+    "ui"
   ],
   "author": {
     "name": "Ekko Studio"
   },
   "repository": "https://github.com/EKKOLearnAI/ekko-studio-plugin-trae",
-  "documentation": "https://github.com/EKKOLearnAI/ekko-studio-plugin-trae/blob/main/README.md",
+  "documentation": "https://docs.trae.cn/cli_get-started-with-trae-cli-2",
   "issues": "https://github.com/EKKOLearnAI/ekko-studio-plugin-trae/issues",
-  "license": "MIT"
+  "license": "MIT",
+  "client": "client.mjs",
+  "views": [
+    {
+      "id": "skills",
+      "title": "Skills",
+      "slot": "agent-settings",
+      "icon": "skills",
+      "order": 0
+    },
+    {
+      "id": "mcp",
+      "title": "MCP servers",
+      "slot": "agent-settings",
+      "icon": "mcp",
+      "order": 1
+    },
+    {
+      "id": "settings",
+      "title": "Configuration file",
+      "slot": "agent-settings",
+      "icon": "settings",
+      "order": 2
+    }
+  ]
 }
