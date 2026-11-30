@@ -19,8 +19,10 @@ export class Acp {
   #closed
   #exited = false
   #onFrame
+  #appServer
 
-  constructor(executable, args, options, onFrame) {
+  constructor(executable, args, options, onFrame, { appServer = false } = {}) {
+    this.#appServer = appServer
     this.#onFrame = onFrame
     this.child = spawn(executable, args, { ...options, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] })
     this.#closed = new Promise(resolve => {
@@ -51,7 +53,7 @@ export class Acp {
       try {
         if (line.length > frameLimit) throw new Error()
         const frame = JSON.parse(line)
-        if (!frame || frame.jsonrpc !== '2.0') throw new Error()
+        if (!frame || (frame.jsonrpc !== '2.0' && !(this.#appServer && frame.jsonrpc === undefined))) throw new Error()
         if (typeof frame.method === 'string') {
           this.#onFrame(frame)
         } else if (this.#pending.has(frame.id)) {

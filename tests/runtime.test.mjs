@@ -119,6 +119,8 @@ test('model status, workspace, attachments, history, stream and final reply', po
   let agent
   apply({ identity: owner, extensions: { rpc: { register: () => () => {} }, agents: { register(value) { agent = value; return { dispose() {} } } } } })
   assert.deepEqual(await agent.getStatus(run), { installed: true, version: '0.216.0', source: 'external' })
+  assert.equal((await agent.management.getAccount(run)).signedIn, true)
+  assert.equal((await agent.management.getQuota(run)).windows[0].usedPercent, 35)
   assert.deepEqual((await agent.modes.global.listModels(run)).models.map(model => model.id), ['native-default'])
   const engine = agent.runtime.createSession(session)
   const input = request(text('hello'), { type: 'image', assetId: 'image' }, { type: 'file', assetId: 'file' })
@@ -200,4 +202,13 @@ test('candidate native load uses the persisted ID across engine instances and bi
   await assert.rejects(other.run(request(text('foreign')), { ...run, identity: otherIdentity }), /different Studio conversation/)
   await other.dispose()
   assert.throws(() => createTraeSession(owner, { ...session, resumeState: { schemaVersion: 2 } }, true), /Unsupported/)
+})
+
+test('maps multi-bucket native limits and ignores missing percentages', async () => {
+  const { parseTraeLimits } = await import('../account.mjs')
+  const quota = parseTraeLimits({ rateLimitsByLimitId: { premium: { limitId: 'premium', limitName: 'Premium', planType: 'pro',
+    primary: { usedPercent: 26, windowDurationMins: 300, resetsAt: 1800000000 }, secondary: { usedPercent: null }, credits: { balance: '12.50' },
+  } } })
+  assert.deepEqual(quota, { plan: 'pro', balanceText: '12.50', windows: [{ id: 'premium-primary', label: 'Premium · 5h',
+    usedPercent: 26, resetsAt: new Date(1800000000000).toISOString() }] })
 })
