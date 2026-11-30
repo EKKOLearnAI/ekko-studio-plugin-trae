@@ -21,3 +21,7 @@ The three agent-settings views use the four resource RPCs in the contract. The p
 Global turns read the native home. Scoped turns reference its Skill bundles and reproduce the native MCP and Skill configuration in the temporary home. Studio-managed MCP names take precedence. Portable settings include model verbosity, reasoning summary, personality and the project documentation size limit. Model providers, authentication files and trust settings stay in the native home.
 
 Valid Skill documents also expose their description and the start of the Markdown body. The structured editor sends a description and body with the displayed revision. Omitting the description retains full-file editing, including repair of malformed frontmatter.
+
+## Agent management account and usage
+
+The selected TRAE CLI provides login status and login. Its app-server account/rateLimits/read provides account windows and balances. Management checks the activating Studio account and Profile before probing the native engine. The SDK validates the account and quota projections. Credentials and raw CLI diagnostics stay outside the response.

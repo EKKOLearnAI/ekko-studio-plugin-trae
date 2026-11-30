@@ -1,3 +1,5 @@
+import { traeQuota } from './account.mjs'
+import { terminalAccount, terminalCommand } from './sdk/harness/agent-account.mjs'
 import { createHash } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
@@ -185,7 +187,10 @@ export function createTraeSession(owner, session, supportsResume) {
       const { id, method, params } = frame
       if (id !== undefined) {
         if (method !== 'session/request_permission') acp.methodNotFound(id)
-        else void permission(params, run, promptActive ? sessionId : undefined, signal, turn)
+        else void updates.then(() => {
+          if (updateError) throw updateError
+          return permission(params, run, promptActive ? sessionId : undefined, signal, turn)
+        })
           .then(result => acp.respond(id, result))
           .catch(() => acp.respond(id, { outcome: { outcome: 'cancelled' } }))
       } else if (promptActive && method === 'session/update' && params?.sessionId === sessionId) {
@@ -268,7 +273,22 @@ export function apply(ctx) {
       const version = await versionOf(executable, run.signal)
       return { installed: !!version, version, source: 'external', ...(!version ? { error: 'Could not confirm the TRAE CLI version.' } : {}) }
     },
-    management: { installGuideUrl: manifest.documentation, settings: () => ({ viewId: 'skills' }) },
+    management: {
+      async getAccount(run) {
+        if (!authorized(owner, run.identity)) throw new Error(denied)
+        const executable = await findExecutable()
+        if (!executable) return terminalAccount()
+        const env = process.env.TRAE_HOME ? { TRAE_HOME: process.env.TRAE_HOME } : {}
+        return terminalAccount(terminalCommand([executable, 'login'], env), await loginState(executable, run.signal) === 'ready')
+      },
+      async getQuota(run) {
+        if (!authorized(owner, run.identity)) throw new Error(denied)
+        const executable = await findExecutable()
+        return executable ? traeQuota(executable, run.signal) : { windows: [] }
+      },
+      installGuideUrl: manifest.documentation,
+      settings: () => ({ viewId: 'skills' }),
+    },
     modes: { global: {
       async listModels(run) {
         if (!authorized(owner, run.identity)) return catalog('error', denied)

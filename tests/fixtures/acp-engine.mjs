@@ -6,7 +6,8 @@ import { randomUUID } from 'node:crypto'
 
 if (process.argv.includes('--version')) { console.log('traecli 0.216.0'); process.exit(0) }
 if (process.argv.slice(2).join(' ') === 'login status') process.exit(0)
-if (process.argv.slice(2).join(' ') !== 'acp serve --yolo') process.exit(2)
+const appServer = process.argv[2] === 'app-server'
+if (!appServer && process.argv.slice(2).join(' ') !== 'acp serve --yolo') process.exit(2)
 const log = join(process.cwd(), 'fixture.jsonl')
 const send = message => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n')
 const update = (sessionId, value) => send({ method: 'session/update', params: { sessionId, update: value } })
@@ -15,6 +16,14 @@ let permission
 let waiting
 createInterface({ input: process.stdin }).on('line', line => {
   const frame = JSON.parse(line)
+  if (appServer) {
+    // Native app-server responses are unversioned; ACP responses include jsonrpc.
+    if (frame.id !== undefined) {
+      const result = frame.method === 'account/rateLimits/read' ? { rateLimits: { primary: { usedPercent: 35 } } } : {}
+      process.stdout.write(JSON.stringify({ id: frame.id, result }) + '\n')
+    }
+    return
+  }
   appendFileSync(log, JSON.stringify(frame) + '\n')
   const { id, method, params } = frame
   if (method === 'initialize') send({ id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: { image: true, embeddedContext: true }, mcpCapabilities: { http: true } } } })

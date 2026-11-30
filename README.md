@@ -2,6 +2,8 @@
 
 Independent Agent API v1 integration for TRAE CLI. Choose **scoped** to use a model selected in Studio, or **global** to use the CLI's native login and default model. The stable Studio ID is `plugin:trae/trae`.
 
+Agent management provides **Sign in** and **Usage** with a telemetry-capable Studio host. The selected TRAE CLI provides login status and login. Its app-server account/rateLimits/read provides account windows and balances.
+
 ## Install
 
 Install TRAE CLI from the [official guide](https://docs.trae.cn/cli_get-started-with-trae-cli-2) on the machine running the Studio server. For **scoped**, select your provider and model in Studio. For **global**, run `traecli login` as the system account that runs Studio, then check `traecli login status`. The official guide also covers PAT sign-in. Complete workspace trust and platform setup in the native terminal if prompted.
