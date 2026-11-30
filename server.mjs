@@ -187,7 +187,10 @@ export function createTraeSession(owner, session, supportsResume) {
       const { id, method, params } = frame
       if (id !== undefined) {
         if (method !== 'session/request_permission') acp.methodNotFound(id)
-        else void permission(params, run, promptActive ? sessionId : undefined, signal, turn)
+        else void updates.then(() => {
+          if (updateError) throw updateError
+          return permission(params, run, promptActive ? sessionId : undefined, signal, turn)
+        })
           .then(result => acp.respond(id, result))
           .catch(() => acp.respond(id, { outcome: { outcome: 'cancelled' } }))
       } else if (promptActive && method === 'session/update' && params?.sessionId === sessionId) {
