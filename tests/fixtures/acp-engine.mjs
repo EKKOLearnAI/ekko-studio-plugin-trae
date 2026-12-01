@@ -8,7 +8,7 @@ if (process.argv.includes('--version')) { console.log('traecli 0.216.0'); proces
 if (process.argv.slice(2).join(' ') === 'login status') process.exit(0)
 const appServer = process.argv[2] === 'app-server'
 const acpArgString = process.argv.slice(2).join(' ')
-if (!appServer && acpArgString !== 'acp serve --yolo' && acpArgString !== 'acp serve') process.exit(2)
+if (!appServer && acpArgString !== 'acp serve --yolo' && acpArgString !== '-c sandbox_mode="read-only" -c approval_policy="on-request" acp serve') process.exit(2)
 const log = join(process.cwd(), 'fixture.jsonl')
 const send = message => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n')
 const update = (sessionId, value) => send({ method: 'session/update', params: { sessionId, update: value } })

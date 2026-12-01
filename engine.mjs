@@ -20,7 +20,7 @@ export function childEnv(source = process.env, platform = process.platform) {
 
 export async function withTraeLaunch(run, launch) {
   const env = childEnv()
-  const args = run.permissionMode === 'ask' ? ['acp', 'serve'] : ['acp', 'serve', '--yolo']
+  const args = run.permissionMode === 'ask' ? ['-c', 'sandbox_mode="read-only"', '-c', 'approval_policy="on-request"', 'acp', 'serve'] : ['acp', 'serve', '--yolo']
   if (run.mode === 'global') return launch(args, env)
 
   const model = run.model

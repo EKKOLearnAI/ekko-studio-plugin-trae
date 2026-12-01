@@ -18,7 +18,7 @@ The server finds TRAE on its absolute PATH entries or at the vendor's default lo
 
 Open **Settings** on the TRAE card. **Skills** shows a searchable list with a detail pane. Edit the description and Markdown in the dialog or select `SKILL.md` in the detail pane to edit the complete native file. Skills live under `$TRAE_HOME/skills`. **MCP servers** accepts a single server definition in JSON or TOML and saves it to the native TOML file, including the enabled switch. **Configuration file** edits `$TRAE_HOME/traecli.toml` directly. The default home is `~/.trae`. Saved changes apply on the next turn. Existing credentials in environment and HTTP header tables are masked in both editors. Linked Skill bundles are managed at their source.
 
-Global mode reads the native configuration. Scoped mode shares native Skills, MCP servers and supported presentation settings while Studio controls the model, endpoint and credential. Both modes execute commands using the operating-system privileges of the Studio service account, with TRAE’s native ACP `--yolo` option.
+Global mode reads the native configuration. Scoped mode shares native Skills, MCP servers and supported presentation settings while Studio controls the model, endpoint and credential. Both modes execute commands using the operating-system privileges of the Studio service account, with the approval policy selected for the chat. Full access starts ACP with `--yolo`. Ask mode runs a read-only sandbox and sends native escalation requests to Studio.
 
 ## Verification and current limits
 

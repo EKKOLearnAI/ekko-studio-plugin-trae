@@ -149,6 +149,11 @@ test('residual ACP execution permissions use allow-once without opening Studio a
   assert.equal(approvals, 0)
   assert.equal((await frames()).find(frame => frame.id === 'permission').result.outcome.optionId, 'yes')
   assert.ok(events.some(event => event.type === 'tool.completed'))
+  run.permissionMode = 'ask'
+  await engine.run(request(text('execute-permission')), run)
+  assert.equal(approvals, 1)
+  assert.equal((await frames()).filter(frame => frame.id === 'permission').at(-1).result.outcome.optionId, 'no')
+  assert.ok(events.some(event => event.type === 'tool.failed'))
 })
 
 test('permission refusal closes the tool and strips credentials from approval text and ACP errors', posixFixture, async t => {
