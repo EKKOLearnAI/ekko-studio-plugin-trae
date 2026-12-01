@@ -118,7 +118,12 @@ async function permission(params, run, sessionId, signal, turn) {
   const tool = params?.toolCall
   if (!sessionId || params.sessionId !== sessionId || signal.aborted || typeof tool?.toolCallId !== 'string' || !Array.isArray(params.options)) return cancelled
   const allow = params.options.find(option => option?.kind === 'allow_once' && typeof option.optionId === 'string')
+  const allowAlways = params.options.find(option => option?.kind === 'allow_always' && typeof option.optionId === 'string')
   const reject = params.options.find(option => option?.kind === 'reject_once' && typeof option.optionId === 'string')
+  if (run.permissionMode !== 'ask') {
+    const autoSelected = allow ?? allowAlways
+    return autoSelected ? { outcome: { outcome: 'selected', optionId: autoSelected.optionId } } : cancelled
+  }
   if (!allow) return cancelled
   if ((tool.kind ?? turn.kindOf(tool.toolCallId)) === 'execute') return { outcome: { outcome: 'selected', optionId: allow.optionId } }
   const title = mask(tool.title) || 'TRAE tool request'
@@ -298,7 +303,7 @@ export function apply(ctx) {
         return catalog(status, { auth_required: signIn, timeout: 'TRAE sign-in check timed out.', error: 'TRAE sign-in status is unavailable.' }[status])
       },
     }, scoped: { protocols: ['codex_responses'] } },
-    features: { surfaces: ['chat'], streaming: true, resume },
+    features: { surfaces: ['chat'], streaming: true, resume, permissionModes: ['full_access', 'ask'] },
     runtime: { createSession: session => createTraeSession(owner, session, resume) },
   })
   return async () => {
