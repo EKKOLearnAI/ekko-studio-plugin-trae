@@ -59,7 +59,7 @@ test('Agent API registration binds owner and exposes global and scoped chat', as
   assert.equal(agent.management.installGuideUrl, 'https://docs.trae.cn/cli_get-started-with-trae-cli-2')
   assert.deepEqual(Object.keys(agent.modes), ['global', 'scoped'])
   assert.deepEqual(agent.modes.scoped.protocols, ['codex_responses'])
-  assert.deepEqual(agent.features, { surfaces: ['chat'], streaming: true, resume: false })
+  assert.deepEqual(agent.features, { surfaces: ['chat'], streaming: true, resume: false, permissionModes: ['full_access', 'ask'] })
   assert.match((await agent.getStatus({ identity: { ...owner, userId: 2 } })).error, /only to the Studio account/)
   assert.equal((await agent.modes.global.listModels({ identity: { ...owner, profile: 'other' } })).status, 'error')
   assert.throws(() => agent.runtime.createSession({ identity: { ...identity, profile: 'other' }, mode: 'global' }), /only to the Studio account/)
@@ -149,6 +149,11 @@ test('residual ACP execution permissions use allow-once without opening Studio a
   assert.equal(approvals, 0)
   assert.equal((await frames()).find(frame => frame.id === 'permission').result.outcome.optionId, 'yes')
   assert.ok(events.some(event => event.type === 'tool.completed'))
+  run.permissionMode = 'ask'
+  await engine.run(request(text('execute-permission')), run)
+  assert.equal(approvals, 1)
+  assert.equal((await frames()).filter(frame => frame.id === 'permission').at(-1).result.outcome.optionId, 'no')
+  assert.ok(events.some(event => event.type === 'tool.failed'))
 })
 
 test('permission refusal closes the tool and strips credentials from approval text and ACP errors', posixFixture, async t => {
@@ -156,10 +161,15 @@ test('permission refusal closes the tool and strips credentials from approval te
   const engine = createTraeSession(owner, session, false)
   let approval
   run.interactions.approve = async request => { approval = request; return { outcome: 'denied' } }
+  assert.equal((await engine.run(request(text('permission')), run)).content[0].text, 'other')
+  assert.equal(approval, undefined)
+  assert.deepEqual(events.map(event => event.type), ['tool.started', 'tool.completed', 'text.delta'])
+  events.length = 0
+  run.permissionMode = 'ask'
   assert.equal((await engine.run(request(text('permission')), run)).content[0].text, 'denied')
   assert.equal(approval.details, 'echo token api_key=[redacted]')
   assert.deepEqual(events.map(event => event.type), ['tool.started', 'tool.failed', 'text.delta'])
-  assert.equal((await frames()).find(frame => frame.id === 'permission').result.outcome.optionId, 'no')
+  assert.equal((await frames()).filter(frame => frame.id === 'permission').at(-1).result.outcome.optionId, 'no')
   await assert.rejects(engine.run(request(text('auth')), run), /^Error: Sign in with traecli login/)
   await engine.dispose()
 })

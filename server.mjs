@@ -1,3 +1,4 @@
+import { approvalScope } from './sdk/harness/approval.mjs'
 import { traeQuota } from './account.mjs'
 import { terminalAccount, terminalCommand } from './sdk/harness/agent-account.mjs'
 import { createHash } from 'node:crypto'
@@ -83,9 +84,8 @@ async function promptFor(input, run, capabilities, continuing) {
 
 function turnHandlers(run) {
   let response = ''
-  const tools = new Map()
+  const tools = new Set()
   return {
-    kindOf: id => tools.get(id),
     get text() { return response },
     async update(update) {
       const { sessionUpdate, content, toolCallId, status, kind } = update || {}
@@ -96,7 +96,7 @@ function turnHandlers(run) {
         await run.output.emit({ type: 'reasoning.summary.delta', text: content.text })
       } else if (['tool_call', 'tool_call_update'].includes(sessionUpdate) && typeof toolCallId === 'string' && toolCallId) {
         if (sessionUpdate === 'tool_call' && !tools.has(toolCallId)) {
-          tools.set(toolCallId, kind)
+          tools.add(toolCallId)
           await run.output.emit({ type: 'tool.started', callId: toolCallId, name: mask(kind) || 'TRAE tool', input: {} })
         }
         if (['completed', 'failed'].includes(status) && tools.delete(toolCallId)) {
@@ -107,25 +107,29 @@ function turnHandlers(run) {
       }
     },
     async finish() {
-      for (const callId of tools.keys()) await run.output.emit({ type: 'tool.failed', callId, error: 'TRAE ended the turn without a tool result.' })
+      for (const callId of tools) await run.output.emit({ type: 'tool.failed', callId, error: 'TRAE ended the turn without a tool result.' })
       tools.clear()
     },
   }
 }
 
-async function permission(params, run, sessionId, signal, turn) {
+async function permission(params, run, sessionId, signal) {
   const cancelled = { outcome: { outcome: 'cancelled' } }
   const tool = params?.toolCall
   if (!sessionId || params.sessionId !== sessionId || signal.aborted || typeof tool?.toolCallId !== 'string' || !Array.isArray(params.options)) return cancelled
   const allow = params.options.find(option => option?.kind === 'allow_once' && typeof option.optionId === 'string')
+  const allowAlways = params.options.find(option => option?.kind === 'allow_always' && typeof option.optionId === 'string')
   const reject = params.options.find(option => option?.kind === 'reject_once' && typeof option.optionId === 'string')
+  if (run.permissionMode !== 'ask') {
+    const autoSelected = allow ?? allowAlways
+    return autoSelected ? { outcome: { outcome: 'selected', optionId: autoSelected.optionId } } : cancelled
+  }
   if (!allow) return cancelled
-  if ((tool.kind ?? turn.kindOf(tool.toolCallId)) === 'execute') return { outcome: { outcome: 'selected', optionId: allow.optionId } }
   const title = mask(tool.title) || 'TRAE tool request'
   let command = ''
   if (isObject(tool.rawInput)) command = mask(tool.rawInput.command ?? tool.rawInput.cmd)
   try {
-    const result = await run.interactions.approve({ operationId: tool.toolCallId, title, details: command || title })
+    const result = await run.interactions.approve({ ...approvalScope([tool.kind, tool.title, tool.locations], tool.rawInput), operationId: tool.toolCallId, title, details: command || title })
     if (signal.aborted) return cancelled
     if (result.outcome === 'approved') return { outcome: { outcome: 'selected', optionId: allow.optionId } }
     if (result.outcome === 'denied' && reject) return { outcome: { outcome: 'selected', optionId: reject.optionId } }
@@ -189,7 +193,7 @@ export function createTraeSession(owner, session, supportsResume) {
         if (method !== 'session/request_permission') acp.methodNotFound(id)
         else void updates.then(() => {
           if (updateError) throw updateError
-          return permission(params, run, promptActive ? sessionId : undefined, signal, turn)
+          return permission(params, run, promptActive ? sessionId : undefined, signal)
         })
           .then(result => acp.respond(id, result))
           .catch(() => acp.respond(id, { outcome: { outcome: 'cancelled' } }))
@@ -298,7 +302,7 @@ export function apply(ctx) {
         return catalog(status, { auth_required: signIn, timeout: 'TRAE sign-in check timed out.', error: 'TRAE sign-in status is unavailable.' }[status])
       },
     }, scoped: { protocols: ['codex_responses'] } },
-    features: { surfaces: ['chat'], streaming: true, resume },
+    features: { surfaces: ['chat'], streaming: true, resume, permissionModes: ['full_access', 'ask'] },
     runtime: { createSession: session => createTraeSession(owner, session, resume) },
   })
   return async () => {

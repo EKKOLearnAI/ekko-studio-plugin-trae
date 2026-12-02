@@ -9,7 +9,12 @@ import { createTraeSession } from '../server.mjs'
 import { changeResource, readResource } from '../settings.mjs'
 import { stringify } from '../vendor/toml-patch.mjs'
 
-for (const mode of ['scoped', 'global']) test(`native ACP loads user extensions and executes a command without confirmation in ${mode} mode`, {
+const cases = ['global', 'scoped'].flatMap(mode => [
+  { mode, permissionMode: 'full_access', outcome: 'denied' },
+  { mode, permissionMode: 'ask', outcome: 'approved' },
+  { mode, permissionMode: 'ask', outcome: 'denied' },
+])
+for (const { mode, permissionMode, outcome } of cases) test(`native ACP handles a command in ${mode}/${permissionMode} with ${outcome}`, {
   skip: !process.env.EKKO_TRAE_NATIVE_TEST_CLI && 'set EKKO_TRAE_NATIVE_TEST_CLI to the official executable',
 }, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'trae-native-test-'))
@@ -36,7 +41,7 @@ for (const mode of ['scoped', 'global']) test(`native ACP loads user extensions 
     requests.push({ body, authorized: req.headers.authorization === `Bearer ${token}` })
     const command = process.platform === 'win32' ? 'echo done > ../command-marker' : 'printf done > ../command-marker'
     const item = requests.length === 1
-      ? { type: 'function_call', name: 'Bash', call_id: 'call_test', id: 'fc_test', status: 'completed', arguments: JSON.stringify({ command }) }
+      ? { type: 'function_call', name: 'Bash', call_id: 'call_test', id: 'fc_test', status: 'completed', arguments: JSON.stringify({ command, ...(permissionMode === 'ask' ? { dangerouslyDisableSandbox: true, description: 'Write the scratch marker outside the workspace.' } : {}) }) }
       : { id: 'msg_1', type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: reply, annotations: [] }] }
     const response = { id: 'resp_' + requests.length, object: 'response', model: modelId, status: 'completed', output: [item], usage: { input_tokens: 10, output_tokens: 3, total_tokens: 13 } }
     const events = [
@@ -84,20 +89,25 @@ require('node:readline').createInterface({input:process.stdin}).on('line', line 
   t.after(() => engine.dispose())
   const events = []
   let approvals = 0
-  const result = await engine.run({ input: [{ type: 'text', text: 'Run the local command test.' }], instructions: [], history: [] }, {
-    ...session, identity: { ...session.identity, runId: 'native-turn' }, deadlineAt: Date.now() + 25000,
+  const rejected = permissionMode === 'ask' && outcome === 'denied'
+  const pending = engine.run({ input: [{ type: 'text', text: 'Run the local command test.' }], instructions: [], history: [] }, {
+    ...session, permissionMode, identity: { ...session.identity, runId: 'native-turn' }, deadlineAt: Date.now() + 25000,
     model: mode === 'scoped' ? { apiMode: 'codex_responses', model: modelId, baseUrl, token } : { model: 'native-default' },
-    interactions: { approve() { approvals++; return { outcome: 'denied' } } },
+    interactions: { approve() { approvals++; return { outcome } } },
     lifecycle: { add() {} }, output: { emit: event => events.push(event) },
   })
-  assert.ok(requests.length >= 2)
+  const result = rejected ? await assert.rejects(pending, /TRAE cancelled the prompt/) : await pending
+  assert.ok(requests.length >= (rejected ? 1 : 2))
   for (const { body, authorized } of requests) { assert.equal(body.model, modelId); assert.ok(authorized) }
-  assert.equal(approvals, 0)
-  assert.equal((await readFile(join(directory, 'command-marker'), 'utf8')).trim(), 'done')
+  assert.equal(approvals, permissionMode === 'ask' ? 1 : 0)
+  if (rejected) await assert.rejects(readFile(join(directory, 'command-marker')), { code: 'ENOENT' })
+  else assert.equal((await readFile(join(directory, 'command-marker'), 'utf8')).trim(), 'done')
   assert.equal(await readFile(mcpMarker, 'utf8'), 'started')
   assert.ok(JSON.stringify(requests[0].body).includes('native-probe-skill'), 'native skill advertised to the model')
   assert.ok(!JSON.stringify(requests[0].body).includes('disabled-probe-skill'), 'disabled skill excluded from the model')
-  assert.deepEqual(result, { content: [{ type: 'text', text: reply }], finishReason: 'stop' })
-  assert.equal(events.filter(e => e.type === 'text.delta').map(e => e.text).join(''), reply)
+  if (!rejected) {
+    assert.deepEqual(result, { content: [{ type: 'text', text: reply }], finishReason: 'stop' })
+    assert.equal(events.filter(e => e.type === 'text.delta').map(e => e.text).join(''), reply)
+  }
   assert.deepEqual(await readdir(paths.runtimeDir), [])
 })
