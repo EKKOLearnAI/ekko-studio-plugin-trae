@@ -25,3 +25,7 @@ Valid Skill documents also expose their description and the start of the Markdow
 ## Agent management account and usage
 
 The selected TRAE CLI provides login status and login. Its app-server account/rateLimits/read provides account windows and balances. Management checks the activating Studio account and Profile before probing the native engine. The SDK validates the account and quota projections. Credentials and raw CLI diagnostics stay outside the response.
+
+## 单聊安全插入
+
+当前 ACP 连接在初始化时明确返回 `_meta.steering.supported: true` 才向宿主注册原生追加。注册随用户提示结束而释放。未声明时保留中断插入。仅使用当前请求的会话与取消信号，不改变审批和恢复规则。

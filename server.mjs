@@ -229,7 +229,7 @@ export function createTraeSession(owner, session, supportsResume) {
       }
       const prompt = await promptFor(input, { ...run, signal }, caps?.promptCapabilities, Boolean(checkpoint))
       promptActive = true
-      const result = await acp.request('session/prompt', { sessionId, prompt }, signal)
+      const result = await acp.request('session/prompt', { sessionId, prompt }, signal, run.queueInsertion)
       await updates
       if (updateError) throw updateError
       signal.throwIfAborted()
